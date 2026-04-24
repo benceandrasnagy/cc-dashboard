@@ -1,0 +1,22 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "cc-dashboard",
+      "runtimeExecutable": "/Users/snetzy95/Claude/Projects/cc-dashboard/.venv/bin/python",
+      "runtimeArgs": [
+        "-m",
+        "uvicorn",
+        "app.main:app",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "7334"
+      ],
+      "port": 7334,
+      "env": {
+        "PYTHONPATH": "/Users/snetzy95/Claude/Projects/cc-dashboard/backend"
+      }
+    }
+  ]
+}

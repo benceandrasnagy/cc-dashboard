@@ -1,0 +1,57 @@
+{
+  "_comment": "Merge the 'hooks' block into ~/.claude/settings.json. The script must be executable: chmod +x ~/Claude/Projects/cc-dashboard/hooks/cc-dashboard-emitter.sh",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/snetzy95/Claude/Projects/cc-dashboard/hooks/cc-dashboard-emitter.sh"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/snetzy95/Claude/Projects/cc-dashboard/hooks/cc-dashboard-emitter.sh"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/snetzy95/Claude/Projects/cc-dashboard/hooks/cc-dashboard-emitter.sh"
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/snetzy95/Claude/Projects/cc-dashboard/hooks/cc-dashboard-emitter.sh"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/snetzy95/Claude/Projects/cc-dashboard/hooks/cc-dashboard-emitter.sh"
+          }
+        ]
+      }
+    ]
+  }
+}
