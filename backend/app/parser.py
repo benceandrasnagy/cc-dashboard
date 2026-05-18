@@ -75,11 +75,13 @@ async def _handle_event(
             cache_read_input_tokens=usage_raw.get("cache_read_input_tokens", 0),
             cache_creation_input_tokens=usage_raw.get("cache_creation_input_tokens", 0),
         )
+        assistant_text = _first_text_line(msg.get("content", []))
         await store.record_message(
             session_id,
             model=msg.get("model"),
             usage=usage,
             timestamp=timestamp,
+            assistant_text=assistant_text,
         )
         # Walk tool_use blocks
         for block in msg.get("content", []) or []:
@@ -111,3 +113,28 @@ def _is_tool_result_only(content: Any) -> bool:
     if not isinstance(content, list):
         return False
     return all(isinstance(b, dict) and b.get("type") == "tool_result" for b in content)
+
+
+def _first_text_line(content: Any) -> str:
+    """Pull the first non-empty line of assistant text out of a content blocks list."""
+    if isinstance(content, str):
+        return _first_nonempty_line(content)
+    if not isinstance(content, list):
+        return ""
+    for block in content:
+        if not isinstance(block, dict):
+            continue
+        if block.get("type") != "text":
+            continue
+        line = _first_nonempty_line(block.get("text", ""))
+        if line:
+            return line
+    return ""
+
+
+def _first_nonempty_line(text: str) -> str:
+    for raw in text.splitlines():
+        s = raw.strip()
+        if s:
+            return s
+    return ""
