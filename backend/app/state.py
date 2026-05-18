@@ -60,6 +60,9 @@ class StateStore:
         timestamp: datetime,
         cwd: str = "",
         git_branch: str = "",
+        tmux_pane: str | None = None,
+        tmux_socket: str | None = None,
+        pid: int | None = None,
     ) -> AgentInfo:
         async with self._lock:
             agent = self._state.agents.get(session_id)
@@ -72,6 +75,9 @@ class StateStore:
                     last_activity_at=timestamp,
                     cwd=cwd,
                     git_branch=git_branch,
+                    tmux_pane=tmux_pane,
+                    tmux_socket=tmux_socket,
+                    pid=pid,
                 )
                 self._state.agents[session_id] = agent
             else:
@@ -81,7 +87,19 @@ class StateStore:
                     agent.cwd = cwd
                 if git_branch and not agent.git_branch:
                     agent.git_branch = git_branch
+                # Control metadata: backfill once, then trust the recorded value.
+                # Hook events fire across many tool calls, so we'd otherwise overwrite
+                # on every event — harmless but pointless broadcast churn.
+                if tmux_pane and not agent.tmux_pane:
+                    agent.tmux_pane = tmux_pane
+                if tmux_socket and not agent.tmux_socket:
+                    agent.tmux_socket = tmux_socket
+                if pid and not agent.pid:
+                    agent.pid = pid
             return agent
+
+    def get(self, session_id: str) -> AgentInfo | None:
+        return self._state.agents.get(session_id)
 
     async def record_message(
         self,
@@ -90,6 +108,7 @@ class StateStore:
         model: str | None,
         usage: TokenUsage | None,
         timestamp: datetime,
+        assistant_text: str = "",
     ) -> None:
         async with self._lock:
             agent = self._state.agents.get(session_id)
@@ -102,6 +121,11 @@ class StateStore:
                 agent.tokens.add(usage)
             if timestamp > agent.last_activity_at:
                 agent.last_activity_at = timestamp
+            if assistant_text:
+                agent.last_assistant_text = assistant_text[:240]
+                agent.last_assistant_at = timestamp
+            # Assistant replied → no longer "thinking" on the prior user prompt.
+            agent.thinking = False
         await self._broadcast({"event": "agent_update", "data": agent.model_dump(mode="json")})
 
     async def record_tool_call(
@@ -133,7 +157,11 @@ class StateStore:
     async def record_user_prompt(
         self, session_id: str, *, prompt: str, timestamp: datetime
     ) -> None:
-        """First user prompt for a session becomes the task description."""
+        """First user prompt for a session becomes the task description.
+
+        Also sets `thinking=True` — the assistant has work to do and we mark
+        the card "thinking" until the next assistant message lands.
+        """
         async with self._lock:
             agent = self._state.agents.get(session_id)
             if not agent:
@@ -143,6 +171,33 @@ class StateStore:
                 agent.task_description = _first_line(prompt)[:200]
             if timestamp > agent.last_activity_at:
                 agent.last_activity_at = timestamp
+            agent.thinking = True
+            agent_dump = agent.model_dump(mode="json")
+        await self._broadcast({"event": "agent_update", "data": agent_dump})
+
+    async def set_paused(self, session_id: str, *, paused: bool) -> AgentInfo | None:
+        async with self._lock:
+            agent = self._state.agents.get(session_id)
+            if not agent:
+                return None
+            agent.status = "paused" if paused else "running"
+            if not paused:
+                # Resuming clears any queued prompt — the caller is responsible
+                # for actually sending it before this is called.
+                agent.queued_prompt = ""
+            agent_dump = agent.model_dump(mode="json")
+        await self._broadcast({"event": "agent_update", "data": agent_dump})
+        return agent
+
+    async def set_queued_prompt(self, session_id: str, *, text: str) -> AgentInfo | None:
+        async with self._lock:
+            agent = self._state.agents.get(session_id)
+            if not agent:
+                return None
+            agent.queued_prompt = text[:2000]
+            agent_dump = agent.model_dump(mode="json")
+        await self._broadcast({"event": "agent_update", "data": agent_dump})
+        return agent
 
     async def mark_finished(self, session_id: str, *, timestamp: datetime) -> None:
         async with self._lock:
@@ -217,11 +272,13 @@ class StateStore:
 
     def _prune_stale(self) -> None:
         cutoff = datetime.utcnow() - LIVE_WINDOW
-        # Remove sessions that are done AND have no activity in the cutoff window
+        # Remove sessions that are finished or quiesced AND have no activity in the cutoff window.
+        # "idle" is a terminal-ish state for our purposes: a quiet session that may never receive
+        # an explicit Stop event (e.g. process killed, hook drop) should not pile up forever.
         stale = [
             sid
             for sid, a in self._state.agents.items()
-            if a.status in ("done", "failed") and a.last_activity_at < cutoff
+            if a.status in ("done", "failed", "idle") and a.last_activity_at < cutoff
         ]
         for sid in stale:
             self._state.agents.pop(sid, None)

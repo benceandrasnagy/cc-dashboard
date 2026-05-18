@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-AgentStatus = Literal["running", "idle", "done", "failed"]
+AgentStatus = Literal["running", "idle", "done", "failed", "paused"]
 TodoStatus = Literal["pending", "in_progress", "completed"]
 
 
@@ -60,6 +60,22 @@ class AgentInfo(BaseModel):
     todos: list[TodoItem] = Field(default_factory=list)
     is_background: bool = False
     transcript_path: str = ""
+
+    # Control channel — populated from hook events when the agent runs inside tmux.
+    # When tmux_pane is None the dashboard's control buttons stay disabled.
+    tmux_pane: str | None = None
+    tmux_socket: str | None = None
+    pid: int | None = None
+
+    # Last assistant-visible output (first non-empty line, truncated). Derived from JSONL.
+    last_assistant_text: str = ""
+    last_assistant_at: datetime | None = None
+
+    # True while the user/system prompt is awaiting an assistant reply — the "thinking" pulse.
+    thinking: bool = False
+
+    # Resume-time queued prompt; set by /prompt (submit=false) or /interrupt-with-text.
+    queued_prompt: str = ""
 
     @property
     def elapsed_seconds(self) -> float:

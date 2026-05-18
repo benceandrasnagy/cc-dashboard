@@ -1,4 +1,4 @@
-export type AgentStatus = "running" | "idle" | "done" | "failed";
+export type AgentStatus = "running" | "idle" | "done" | "failed" | "paused";
 
 export interface TokenUsage {
   input_tokens: number;
@@ -34,6 +34,13 @@ export interface AgentInfo {
   todos: TodoItem[];
   is_background: boolean;
   transcript_path: string;
+  tmux_pane: string | null;
+  tmux_socket: string | null;
+  pid: number | null;
+  last_assistant_text: string;
+  last_assistant_at: string | null;
+  thinking: boolean;
+  queued_prompt: string;
 }
 
 export interface DashboardState {
